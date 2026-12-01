@@ -1554,7 +1554,9 @@ function buildPrintPages(){
       }
     });
   }
-  return {html:pages.concat(answers).join(''), nq:pages.length, na:answers.length, words:words.length, kanji:entries.length};
+  /* 両面印刷：問題が奇数枚なら、解答が新しい紙の表から始まるように白紙を1枚はさむ */
+  var blank = answers.length && pages.length%2===1 ? ['<div class="page blankpage"></div>'] : [];
+  return {html:pages.concat(blank, answers).join(''), nq:pages.length, na:answers.length, nb:blank.length, words:words.length, kanji:entries.length};
 }
 /* 全マスで、字の見た目の中心をマスの中心にそろえる */
 function centerGlyphs(root){
@@ -1601,7 +1603,7 @@ function renderPrint(app){
       var fontOk = document.fonts && document.fonts.load ? document.fonts.load('600 40px "Klee One"', '協力漢字') : Promise.resolve();
       return Promise.resolve(fontOk).catch(function(){}).then(function(){ return document.fonts ? document.fonts.ready : null; }).then(function(){
         centerGlyphs(area); fitPrintPreview();
-        $('#pInfo').textContent='単漢字'+res.kanji+'字・熟語'+res.words+'語 → 問題 '+res.nq+'枚'+(res.na?'＋解答 '+res.na+'枚':'')+'（A4縦）';
+        $('#pInfo').textContent='単漢字'+res.kanji+'字・熟語'+res.words+'語 → 問題 '+res.nq+'枚'+(res.nb?'＋白紙 1枚':'')+(res.na?'＋解答 '+res.na+'枚':'')+'（A4縦）'+(res.nb?'。両面印刷で解答が新しい紙から始まるよう、問題と解答の間に白紙を入れています':'');
         $('#pPrint').disabled=false; $('#pPdf').disabled=false; $('#pFile').textContent='PDFのファイル名：'+pdfFileName()+'.pdf'; if($('#pShuffle')) $('#pShuffle').disabled=false;
       });
     }).catch(function(){ $('#pInfo').textContent='漢字のデータを読み込めませんでした。通信できる状態で一度開いてください。'; });
