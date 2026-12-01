@@ -313,20 +313,25 @@ td.k{font-family:var(--font-kanji);font-weight:600;font-size:18px}
 .print-area .half{flex:1;display:flex;flex-direction:row-reverse;gap:5mm;border-bottom:.3mm dashed #bbb;padding:3mm 0;min-height:0}
 .print-area .half:last-child{border-bottom:0}
 .print-area .half .info{width:58mm;flex-direction:column;align-items:center}.print-area .half .info .itab{width:100%}
-.print-area .qs{flex:1;writing-mode:vertical-rl;font-family:var(--pk);font-weight:600;font-size:6.9mm;line-height:1;display:block;overflow:hidden}
+.print-area .qwrap{flex:1;min-width:0;display:flex;flex-direction:column;gap:2mm}
+.print-area .qh2{margin:0;font-weight:700;font-size:3.8mm;text-align:right}.print-area .qh2 .num{color:#e8506b;margin-right:1mm}
+.print-area .qs{flex:1;min-height:0;writing-mode:vertical-rl;font-family:var(--pk);font-weight:600;line-height:1;display:flex;flex-direction:column;overflow:hidden}
+.print-area .qs .sen{flex:0 0 var(--pitch);block-size:var(--pitch);inline-size:100%;margin:0;padding:0;padding-block-start:3.6mm;letter-spacing:.03em;overflow:hidden}
 .print-area .qh{font-family:var(--pg);font-weight:700;font-size:4mm;margin:0 0 0 5mm}
 .print-area .qh .num{color:#e8506b;margin-bottom:1mm}
 .print-area .sen{margin:0 0 0 8.5mm;padding-top:1.5mm;letter-spacing:.03em}
+.print-area .qs .yk{font-size:2.9mm}
 .print-area .wq{display:inline-flex;position:relative;vertical-align:middle;margin:1mm 0}
 .print-area .wb{display:inline-flex;flex-direction:row;align-items:center}
 .print-area .ik{display:inline-block;padding:.5mm 0}
-.print-area .yk{position:absolute;left:100%;top:0;height:100%;padding-left:.7mm;font-size:3.2mm;font-weight:600;line-height:1;letter-spacing:.12em;text-align:center;white-space:nowrap}
+.print-area .yk{position:absolute;left:100%;top:0;height:100%;padding-left:.7mm;font-size:3.2mm;font-weight:600;line-height:1;display:flex;flex-direction:row;justify-content:space-around;align-items:center;white-space:nowrap}
+.print-area .yk span{display:block}
 .print-area .fb{font-family:var(--pg);font-weight:400;font-size:.55em;letter-spacing:0;line-height:1.5}
-.print-area .p3 main{display:flex;flex-direction:column;gap:4mm}
-.print-area .qrow{flex:1;writing-mode:vertical-rl;font-family:var(--pk);font-weight:600;font-size:6.2mm;line-height:1;display:block;overflow:hidden;border-bottom:.3mm dashed #bbb;padding-top:1mm;min-height:0}
+.print-area .p3 main{display:flex;flex-direction:column;gap:3mm}
+.print-area .qrow{flex:1 1 0;writing-mode:vertical-rl;font-family:var(--pk);font-weight:600;font-size:6.4mm;line-height:1;display:flex;flex-direction:column;justify-content:flex-start;overflow:hidden;border-bottom:.3mm dashed #bbb;padding-top:1mm;min-height:0}
 .print-area .qrow:last-child{border-bottom:0}
-.print-area .qcol{display:block;margin-left:5.2mm}
-.print-area .qno{display:inline-block;writing-mode:horizontal-tb;font-family:var(--pg);font-size:3.2mm;font-weight:700;color:#fff;background:#e8506b;border-radius:50%;width:5.4mm;height:5.4mm;line-height:5.4mm;text-align:center;margin-bottom:2mm}
+.print-area .qcol{display:block;flex:0 0 19mm;block-size:19mm;inline-size:100%;padding-block-start:4.6mm;overflow:hidden}
+.print-area .qno{display:inline-block;writing-mode:horizontal-tb;font-family:var(--pg);font-size:3.2mm;font-weight:700;color:#fff;background:#e8506b;border-radius:2.7mm;min-width:5.4mm;padding:0 .8mm;height:5.4mm;line-height:5.4mm;text-align:center;margin-bottom:2mm;letter-spacing:-.02em}
 .print-area .qcol .sen{display:inline;margin:0;padding:0}
 .print-area .answer header{border-color:#d6262b}.print-area .answer .ttl b{color:#d6262b}
 @media print{
@@ -1423,16 +1428,32 @@ function correctAnswer(log, qid, field, val){
    問題集を選ぶ（複数は統合）→ ①単漢字／②単漢字＋熟語／③熟語ランダム → プレビュー → 印刷。ページ順は 問題 → 解答。 */
 var printSel={sets:null, type:1, built:false, seed:null};
 var PISK=function(c){ return /[㐀-䶿一-鿿々]/.test(c); };
-function printWords(){
-  var seen={}, out=[];
-  st.sets.forEach(function(s){ if(!printSel.sets[s.id]) return; s.questions.forEach(function(q){
-    var key=q.kanji+'\u0000'+q.yomi;
-    if(seen[key]){ (q.sents||[]).forEach(function(x){ if(seen[key].sents.indexOf(x)<0) seen[key].sents.push(x); }); return; }
-    var w={kanji:q.kanji, yomi:q.yomi, imi:q.imi, sents:(q.sents||[]).slice()}; seen[key]=w; out.push(w);
-  }); });
-  return out;
+/* 問題集の並び：A列が1文字の行＝単漢字（B列＝読み、C列＝意味）、そのあとに続く2文字以上の行＝その字を使った熟語。
+   単漢字の行がない問題集は、熟語にふくまれる漢字から説明欄を作る。 */
+function printData(){
+  var entries=[], byCh={}, words=[], seenW={};
+  var addEntry=function(ch, yomi, imi){ if(byCh[ch]){ if(!byCh[ch].imi && imi) byCh[ch].imi=imi; if(!byCh[ch].yomi && yomi) byCh[ch].yomi=yomi; return byCh[ch]; }
+    var e={ch:ch, yomi:yomi||'', imi:imi||'', words:[], fromCsv:!!(yomi||imi)}; byCh[ch]=e; entries.push(e); return e; };
+  st.sets.forEach(function(s){ if(!printSel.sets[s.id]) return;
+    var hasSingle=s.questions.some(function(q){ return Array.from(q.kanji).length===1 && PISK(q.kanji); }), cur=null;
+    s.questions.forEach(function(q){
+      var chars=Array.from(q.kanji);
+      if(chars.length===1 && PISK(q.kanji)){ cur=addEntry(q.kanji, q.yomi, q.imi); return; }
+      var key=q.kanji+'\u0000'+q.yomi, w=seenW[key];
+      if(w){ (q.sents||[]).forEach(function(x){ if(w.sents.indexOf(x)<0) w.sents.push(x); }); }
+      else { w={kanji:q.kanji, yomi:q.yomi, imi:q.imi, sents:(q.sents||[]).slice()}; seenW[key]=w; words.push(w); }
+      if(hasSingle){ if(cur && cur.words.indexOf(w)<0) cur.words.push(w); }
+      else chars.forEach(function(c){ if(PISK(c)){ var e=addEntry(c,'',''); if(e.words.indexOf(w)<0) e.words.push(w); } });
+    });
+  });
+  return {entries:entries, words:words};
 }
-function printKanji(words){ var seen={}, out=[]; words.forEach(function(w){ Array.from(w.kanji).forEach(function(c){ if(PISK(c) && !seen[c]){ seen[c]=1; out.push(c); } }); }); return out; }
+function preadings(e){
+  if(!e.yomi){ var k=window.KINFO && window.KINFO[e.ch]; return k ? {on:k[3]||'', kun:k[4]||''} : null; }
+  var on=[], kun=[];
+  e.yomi.split(/[、,，・\s]+/).filter(Boolean).forEach(function(x){ (/^[゠-ヿ]+$/.test(x) ? on : kun).push(x); });
+  return {on:on.join('、'), kun:kun.join('、')};
+}
 function psq(ch, cls, size){ return '<span class="sq '+(cls||'')+'" style="width:'+size+'mm;height:'+size+'mm;font-size:'+(size*0.78).toFixed(1)+'mm"><i></i><span class="g">'+esc(ch||'')+'</span></span>'; }
 function pframes(ch){
   var d=window.KVG && window.KVG[ch]; if(!d) return '';
@@ -1443,14 +1464,13 @@ function pframes(ch){
   }
   return out;
 }
-function pinfo(ch, big, cls){
+function pinfo(e, big, cls){
+  var ch=e.ch;
   var k=(window.KINFO && window.KINFO[ch]) || null, n=window.KVG && window.KVG[ch] ? window.KVG[ch][0].length : '';
-  var imi1=window.KIMI && window.KIMI[ch];
+  var imi1=e.imi || (window.KIMI && window.KIMI[ch]), rd=preadings(e);
   var h='<div class="info '+(cls||'')+'"><div class="bigbox">'+psq(ch,'big',big)+'</div><div class="itab"><table>';
-  if(k){
-    h+='<tr><th>読み方</th><td><small>音</small><span class="on">'+esc(k[3]||'—')+'</span><br><small>訓</small><span class="kun">'+esc(k[4]||'—')+'</span></td></tr>'+
-       '<tr><th>部首</th><td><b class="rad">'+esc(k[1])+'</b>'+(k[2]?'（'+esc(k[2])+'）':'')+'</td></tr>';
-  }
+  if(rd) h+='<tr><th>読み方</th><td><small>音</small><span class="on">'+esc(rd.on||'—')+'</span><br><small>訓</small><span class="kun">'+esc(rd.kun||'—')+'</span></td></tr>';
+  if(k) h+='<tr><th>部首</th><td><b class="rad">'+esc(k[1])+'</b>'+(k[2]?'（'+esc(k[2])+'）':'')+'</td></tr>';
   if(imi1) h+='<tr><th>意味</th><td class="imi1">'+esc(imi1)+'</td></tr>';
   h+='<tr><th>画数</th><td>'+(k?k[0]:n)+'画</td></tr></table>';
   var fr=pframes(ch); if(fr) h+='<div class="frlabel">書き順</div><div class="frames">'+fr+'</div>';
@@ -1460,16 +1480,15 @@ function pheader(title, sub, pg, range){
   return '<header><div class="ttl"><b>'+esc(title)+'</b><span>'+esc(sub)+'</span></div><div class="nm">'+(pg?'<span>'+esc(pg)+'</span>':'')+'<span>　月　　日</span><span class="name">名前</span></div></header>'+
     (range?'<div class="range">'+esc(range)+'</div>':'');
 }
-/* 熟語をマス（漢字）と仮名に分け、読みがなを行の外に添える。blank：空欄にする字（'all' で全部） */
+/* 熟語はA列の文字すべて（ひらがなも）をマスにする。読みがなは熟語全体の読みを、マスの範囲に均等に並べる。
+   blank：問題用紙で空欄にする字（'all' で全部）。それ以外の字はうすく印刷する */
 function pword(word, yomi, blank, answer, size){
-  var m=word.match(/^(.*?)([^㐀-䶿一-鿿々]*)$/), kan=m[1], oku=m[2];
-  var ky = yomi ? (oku && yomi.slice(-oku.length)===oku ? yomi.slice(0, yomi.length-oku.length) : yomi) : '';
-  var cells=Array.from(kan).map(function(c){
-    if(!PISK(c)) return '<span class="ik">'+esc(c)+'</span>';
+  var cells=Array.from(word).map(function(c){
     if(answer) return psq(c,'ans',size);
     return (blank==='all' || blank.indexOf(c)>=0) ? psq('','',size) : psq(c,'trace',size);
   }).join('');
-  return '<span class="wq"><span class="wb">'+cells+'</span>'+(ky?'<span class="yk">'+esc(ky)+'</span>':'')+'</span>'+esc(oku);
+  var yk = yomi ? '<span class="yk">'+Array.from(yomi).map(function(c){ return '<span>'+esc(c)+'</span>'; }).join('')+'</span>' : '';
+  return '<span class="wq"><span class="wb">'+cells+'</span>'+yk+'</span>';
 }
 function pitem(w, sent, blank, answer, size){
   if(sent){
@@ -1493,25 +1512,28 @@ function pitemsForKanji(ch, words, n){
   return out;
 }
 function buildPrintPages(){
-  var words=printWords(), kanji=printKanji(words), type=printSel.type, pages=[], answers=[];
+  var d=printData(), entries=d.entries, words=d.words, type=printSel.type, pages=[], answers=[];
   var range=st.sets.filter(function(s){ return printSel.sets[s.id]; }).map(setLabel).join('・');
   if(type===1){
-    for(var i=0;i<kanji.length;i+=4){
+    for(var i=0;i<entries.length;i+=4){
       var body='';
-      kanji.slice(i,i+4).forEach(function(ch){
-        var prac=''; for(var c=0;c<3;c++){ prac+='<div class="pcol">'; for(var r=0;r<2;r++) prac+=psq(c===0?ch:'', c===0?'trace':'', 30); prac+='</div>'; }
-        body+='<section class="band">'+pinfo(ch,34)+'<div class="prac">'+prac+'</div></section>';
+      entries.slice(i,i+4).forEach(function(e){
+        var prac=''; for(var c=0;c<3;c++){ prac+='<div class="pcol">'; for(var r=0;r<2;r++) prac+=psq(c===0?e.ch:'', c===0?'trace':'', 30); prac+='</div>'; }
+        body+='<section class="band">'+pinfo(e,34)+'<div class="prac">'+prac+'</div></section>';
       });
-      pages.push('<div class="page p1">'+pheader('① 単漢字','うすい字をなぞってから、ひとりで書きましょう。',(i/4+1)+'／'+Math.ceil(kanji.length/4)+'枚目',range)+'<main>'+body+'</main></div>');
+      pages.push('<div class="page p1">'+pheader('① 単漢字','うすい字をなぞってから、ひとりで書きましょう。',(i/4+1)+'／'+Math.ceil(entries.length/4)+'枚目',range)+'<main>'+body+'</main></div>');
     }
   } else if(type===2){
-    var tot=Math.ceil(kanji.length/2);
+    var tot=Math.ceil(entries.length/2);
     [false,true].forEach(function(ans){
-      for(var i=0;i<kanji.length;i+=2){
+      for(var i=0;i<entries.length;i+=2){
         var body='';
-        kanji.slice(i,i+2).forEach(function(ch){
-          var items=pitemsForKanji(ch, words, 5).map(function(x){ return pitem(x[0], x[1], [ch], ans, 13); }).join('');
-          body+='<section class="half">'+pinfo(ch,44,'tall')+'<div class="qs"><p class="qh"><b class="num">❶</b>「'+esc(ch)+'」を書きましょう。</p>'+items+'</div></section>';
+        entries.slice(i,i+2).forEach(function(e){
+          /* 熟語の数に合わせて1問の幅を決め、右から左へ均等に収める（使える幅 約125mm） */
+          var ws=e.words, n=Math.max(ws.length,1), pitch=Math.min(19, 125/n), size=Math.min(13, pitch-4.4), fs=Math.min(6.9, size*0.56);
+          var items=ws.map(function(w){ return pitem(w, w.sents[0]||null, 'all', ans, +size.toFixed(1));  /* 問題用紙はうすい字なし・全部空欄 */ }).join('');
+          body+='<section class="half">'+pinfo(e,44,'tall')+'<div class="qwrap"><p class="qh2"><b class="num">❶</b>「'+esc(e.ch)+'」を使った言葉を書きましょう。</p>'+
+            '<div class="qs" style="--pitch:'+pitch.toFixed(1)+'mm;font-size:'+fs.toFixed(1)+'mm">'+items+'</div></div></section>';
         });
         (ans?answers:pages).push('<div class="page p2'+(ans?' answer':'')+'">'+pheader('② 単漢字＋熟語　'+(ans?'解答':'問題'),'□に漢字を書きましょう。',(i/2+1)+'／'+tot+'枚目',range)+'<main>'+body+'</main></div>');
       }
@@ -1521,18 +1543,18 @@ function buildPrintPages(){
     var seed=printSel.seed, rs=seed, rnd=function(){ rs=(rs*16807)%2147483647; return (rs-1)/2147483646; };
     var items=words.map(function(w){ return [w, w.sents.length ? w.sents[Math.floor(rnd()*w.sents.length)] : null]; });
     items=Core.shuffle(items, rnd);
-    var ROW = items.some(function(x){ return !x[1]; }) ? 8 : 12, PER=ROW*2, tot=Math.ceil(items.length/PER);
+    var ROW=10, PER=ROW*2, tot=Math.ceil(items.length/PER);
     [false,true].forEach(function(ans){
       for(var p=0;p<items.length;p+=PER){
         var rows='', chunk=items.slice(p,p+PER);
         for(var r=0;r<chunk.length;r+=ROW){
-          rows+='<div class="qrow">'+chunk.slice(r,r+ROW).map(function(x,k){ return '<div class="qcol"><span class="qno">'+(p+r+k+1)+'</span>'+pitem(x[0], x[1], 'all', ans, 11)+'</div>'; }).join('')+'</div>';
+          rows+='<div class="qrow">'+chunk.slice(r,r+ROW).map(function(x,k){ return '<div class="qcol"><span class="qno">'+(p+r+k+1)+'</span>'+pitem(x[0], x[1], 'all', ans, 12.5)+'</div>'; }).join('')+'</div>';
         }
         (ans?answers:pages).push('<div class="page p3'+(ans?' answer':'')+'">'+pheader('③ 熟語ランダム　'+(ans?'解答':'問題'),'□に漢字を書きましょう。','No.'+seed+'　'+(p/PER+1)+'／'+tot+'枚目',range)+'<main>'+rows+'</main></div>');
       }
     });
   }
-  return {html:pages.concat(answers).join(''), nq:pages.length, na:answers.length, words:words.length, kanji:kanji.length};
+  return {html:pages.concat(answers).join(''), nq:pages.length, na:answers.length, words:words.length, kanji:entries.length};
 }
 /* 全マスで、字の見た目の中心をマスの中心にそろえる */
 function centerGlyphs(root){
@@ -1579,7 +1601,7 @@ function renderPrint(app){
       var fontOk = document.fonts && document.fonts.load ? document.fonts.load('600 40px "Klee One"', '協力漢字') : Promise.resolve();
       return Promise.resolve(fontOk).catch(function(){}).then(function(){ return document.fonts ? document.fonts.ready : null; }).then(function(){
         centerGlyphs(area); fitPrintPreview();
-        $('#pInfo').textContent=res.words+'語・漢字'+res.kanji+'字 → 問題 '+res.nq+'枚'+(res.na?'＋解答 '+res.na+'枚':'')+'（A4縦）';
+        $('#pInfo').textContent='単漢字'+res.kanji+'字・熟語'+res.words+'語 → 問題 '+res.nq+'枚'+(res.na?'＋解答 '+res.na+'枚':'')+'（A4縦）';
         $('#pPrint').disabled=false; if($('#pShuffle')) $('#pShuffle').disabled=false;
       });
     }).catch(function(){ $('#pInfo').textContent='漢字のデータを読み込めませんでした。通信できる状態で一度開いてください。'; });
