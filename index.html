@@ -1584,8 +1584,8 @@ function renderPrint(app){
   h+='</div></section><section class="panel"><h2>2. 種類をえらぶ</h2><div class="row">';
   [1,2,3].forEach(function(t){ h+='<button class="opt" data-ptype="'+t+'" aria-pressed="'+(printSel.type===t)+'">'+TYPES[t][0]+'<span class="sub">'+TYPES[t][1]+'</span></button>'; });
   h+='</div></section><section class="panel"><h2>3. 作って印刷する</h2><div class="row"><button class="btn primary" id="pBuild" '+(nSel?'':'disabled')+'>プレビューを作る</button>'+
-    '<button class="btn" id="pPrint" disabled>印刷する</button>'+(printSel.type===3?'<button class="btn" id="pShuffle" disabled>並びを変えて作り直す</button>':'')+'</div>'+
-    '<p class="credit" id="pInfo">'+(nSel?'':'問題集を1つ以上えらんでください。')+'</p>'+
+    '<button class="btn" id="pPrint" disabled>印刷する</button><button class="btn" id="pPdf" disabled>PDFを保存</button>'+(printSel.type===3?'<button class="btn" id="pShuffle" disabled>並びを変えて作り直す</button>':'')+'</div>'+
+    '<p class="credit" id="pFile"></p><p class="credit" id="pInfo">'+(nSel?'':'問題集を1つ以上えらんでください。')+'</p>'+
     '<p class="credit">iPad では「印刷する」でプリントの画面が開きます。開かない場合は、共有ボタン →「プリント」から印刷してください。用紙は A4・縦、倍率は100％にしてください。</p></section></div>'+
     '<div id="printArea" class="print-area"></div>';
   app.innerHTML=h;
@@ -1602,15 +1602,30 @@ function renderPrint(app){
       return Promise.resolve(fontOk).catch(function(){}).then(function(){ return document.fonts ? document.fonts.ready : null; }).then(function(){
         centerGlyphs(area); fitPrintPreview();
         $('#pInfo').textContent='単漢字'+res.kanji+'字・熟語'+res.words+'語 → 問題 '+res.nq+'枚'+(res.na?'＋解答 '+res.na+'枚':'')+'（A4縦）';
-        $('#pPrint').disabled=false; if($('#pShuffle')) $('#pShuffle').disabled=false;
+        $('#pPrint').disabled=false; $('#pPdf').disabled=false; $('#pFile').textContent='PDFのファイル名：'+pdfFileName()+'.pdf'; if($('#pShuffle')) $('#pShuffle').disabled=false;
       });
     }).catch(function(){ $('#pInfo').textContent='漢字のデータを読み込めませんでした。通信できる状態で一度開いてください。'; });
   };
   $('#pBuild').onclick=build;
   if($('#pShuffle')) $('#pShuffle').onclick=function(){ printSel.seed=null; build(); };
   $('#pPrint').onclick=function(){ try{ window.print(); }catch(e){ toast('共有ボタン →「プリント」から印刷してください'); } };
+  /* PDFを保存：ページの題名をファイル名にしてプリント画面を開く（iPad：プリント画面の共有 →「ファイルに保存」、パソコン：送信先「PDFに保存」） */
+  $('#pPdf').onclick=function(){
+    var name=pdfFileName(), old=document.title;
+    document.title=name;
+    var restore=function(){ document.title=old; window.removeEventListener('afterprint', restore); };
+    window.addEventListener('afterprint', restore); setTimeout(restore, 60000);
+    try{ window.print(); }catch(e){ restore(); toast('共有ボタン →「プリント」から保存してください'); }
+  };
 }
 window.addEventListener('resize', function(){ if(view==='print') fitPrintPreview(); });
+/* ファイル名：CSV名_種類（③は CSV名_熟語ランダム_並び順No.）。複数の問題集は「・」でつなぐ。ファイル名に使えない記号は置きかえる */
+function pdfFileName(){
+  var names=st.sets.filter(function(s){ return printSel.sets[s.id]; }).map(function(s){ return (s.fileName||s.name||'').replace(/\.[^.]+$/,'') || s.name; });
+  var base=names.join('・'), kind={1:'単漢字',2:'単漢字+熟語',3:'熟語ランダム'}[printSel.type];
+  var n=base+'_'+kind+(printSel.type===3 && printSel.seed ? '_'+printSel.seed : '');
+  return n.replace(/[\\\/:*?"<>|]/g,'_').trim();
+}
 
 function analyzeImp(){
   var d=Core.decode(imp.buf, imp.enc); imp.decoded=d;
