@@ -6,75 +6,105 @@
 <meta name="robots" content="noindex">
 <title>③の採点 — かんじれんしゅう2</title>
 <style>
-:root{--bg:#fffaf0;--ink:#2b3440;--muted:#6b7480;--line:#eadfc8;--yellow:#ffd23f;--red:#d6262b;--red-soft:#ffe3e4;--r:16px}
+:root{--bg:#fffaf0;--ink:#2b3440;--muted:#6b7480;--line:#eadfc8;--yellow:#ffd23f;--red:#d6262b;--red-soft:#ffe3e4;--green:#1b7f3b;--green-soft:#e2f4e7;--r:16px}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","BIZ UDPGothic",system-ui,sans-serif;-webkit-text-size-adjust:100%}
-main{max-width:560px;margin:0 auto;padding:16px 14px calc(24px + env(safe-area-inset-bottom))}
+main{max-width:560px;margin:0 auto;padding:16px 14px 150px}
 h1{font-size:20px;margin:4px 0 2px}
 .sub{color:var(--muted);font-size:14px;margin:0 0 12px}
-.card{background:#fff;border:2px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:14px}
-.help{font-size:15px;line-height:1.6;margin:0 0 10px}
+.help{font-size:15px;line-height:1.6;margin:0 0 14px}
+.card{background:#fff;border:2px solid var(--line);border-radius:var(--r);padding:12px 12px 14px;margin-bottom:14px}
+.card.done{border-color:var(--green)}
+.ph{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.ph b{font-size:17px}.ph small{color:var(--muted);font-weight:400;font-size:13px;margin-left:4px}
+.tg{appearance:none;border:2px solid var(--line);background:#fff;border-radius:999px;padding:8px 12px;font-size:14px;font-weight:800;color:var(--muted);white-space:nowrap}
+.tg[aria-pressed="true"]{border-color:var(--green);background:var(--green-soft);color:var(--green)}
 .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;direction:rtl}
-.grid button{direction:ltr;appearance:none;border:2px solid var(--line);background:#fff;border-radius:12px;min-height:56px;font-size:22px;font-weight:800;color:var(--ink);position:relative;touch-action:manipulation}
+.grid button{direction:ltr;appearance:none;border:2px solid var(--line);background:#fff;border-radius:12px;min-height:52px;font-size:21px;font-weight:800;color:var(--ink);position:relative;touch-action:manipulation}
 .grid button[aria-pressed="true"]{background:var(--red-soft);border-color:var(--red);color:var(--red)}
-.grid button[aria-pressed="true"]::after{content:"×";position:absolute;top:1px;right:6px;font-size:16px}
-.rowlab{grid-column:1/-1;direction:ltr;font-size:13px;color:var(--muted);margin-top:4px}
-.count{font-size:17px;font-weight:700;margin:12px 0}
-.send{display:block;width:100%;border:0;border-radius:999px;background:var(--yellow);font-size:20px;font-weight:900;padding:16px;color:var(--ink);box-shadow:0 4px 0 #e0b21a}
-.send:disabled{opacity:.6}
-.code{font-family:ui-monospace,Menlo,monospace;font-size:26px;font-weight:700;letter-spacing:1px;text-align:center;background:#f6f1e4;border-radius:12px;padding:12px;margin:8px 0;user-select:all;-webkit-user-select:all}
-.ok{color:#1b7f3b;font-weight:800;font-size:18px}
-.err{color:var(--red);font-weight:700}
-.small{font-size:13px;color:var(--muted);line-height:1.6}
+.grid button[aria-pressed="true"]::after{content:"×";position:absolute;top:1px;right:6px;font-size:15px}
+.rowlab{grid-column:1/-1;direction:ltr;font-size:12px;color:var(--muted)}
+.bar{position:fixed;left:0;right:0;bottom:0;background:rgba(255,250,240,.97);border-top:2px solid var(--line);padding:10px 14px calc(12px + env(safe-area-inset-bottom))}
+.bar .in{max-width:560px;margin:0 auto}
+.count{font-size:15px;font-weight:700;margin:0 0 8px;text-align:center}
+.send{display:block;width:100%;border:0;border-radius:999px;background:var(--yellow);font-size:19px;font-weight:900;padding:14px;color:var(--ink);box-shadow:0 4px 0 #e0b21a}
+.send:disabled{opacity:.5;box-shadow:none}
+.res{margin-top:4px}
+.code{font-family:ui-monospace,Menlo,monospace;font-size:22px;font-weight:700;text-align:center;background:#f6f1e4;border-radius:12px;padding:10px;margin:8px 0;word-break:break-all;user-select:all;-webkit-user-select:all}
+.ok{color:var(--green);font-weight:800;font-size:17px;margin:0}
+.err{color:var(--red);font-weight:700;margin:0}
+.small{font-size:13px;color:var(--muted);line-height:1.6;margin:6px 0}
 .copy{border:2px solid var(--line);background:#fff;border-radius:999px;padding:8px 16px;font-size:15px;font-weight:700}
 </style>
 </head>
 <body>
 <main id="m"></main>
+<div class="bar" id="bar" hidden><div class="in" id="barIn"></div></div>
 <script>
 (function(){
   var RELAY='https://ntfy.sh/';
-  var m=document.getElementById('m');
+  var m=document.getElementById('m'), bar=document.getElementById('bar'), barIn=document.getElementById('barIn');
   var p=(location.hash||'').replace(/^#/,'').split('.');
-  /* #1.端末ID.印刷ID.ページ.問題数.全枚数.No.最初の番号 */
-  if(p[0]!=='1' || p.length<8 || !/^[a-z0-9]+$/.test(p[1]) || !/^[a-z0-9]+$/.test(p[2])){
+  /* #2.端末ID.印刷ID.枚数.問題数.No.1枚の問題数 */
+  if(p[0]!=='2' || p.length<7 || !/^[a-z0-9]+$/.test(p[1]) || !/^[a-z0-9]+$/.test(p[2])){
     m.innerHTML='<h1>③の採点</h1><div class="card"><p class="err">QRコードの内容が読み取れませんでした。用紙のQRコードをもう一度読み取ってください。</p></div>'; return;
   }
-  var dev=p[1], pid=p[2], pg=+p[3], n=Math.max(1,Math.min(40,+p[4]||20)), tot=+p[5]||1, seed=p[6], first=+p[7]||1;
-  var key='kr2mark|'+pid+'|'+pg, sel={};
-  try{ (JSON.parse(localStorage.getItem(key)||'[]')).forEach(function(i){ sel[i]=1; }); }catch(e){}
-  var sentCode='';
-  function bits(){ var b=0; for(var i=0;i<n;i++) if(sel[i]) b+=Math.pow(2,i); return b.toString(36); }
-  function nx(){ var c=0; for(var i=0;i<n;i++) if(sel[i]) c++; return c; }
-  function save(){ try{ localStorage.setItem(key, JSON.stringify(Object.keys(sel).map(Number))); }catch(e){} }
+  var dev=p[1], pid=p[2], tot=Math.max(1,Math.min(50,+p[3]||1)), N=Math.max(1,Math.min(1000,+p[4]||1)), seed=p[5], per=Math.max(1,+p[6]||20);
+  var key='kr2mark2|'+pid, S={x:{}, done:{}};
+  try{ var o=JSON.parse(localStorage.getItem(key)||'null'); if(o && o.x && o.done) S=o; }catch(e){}
+  var result=null;
+  function save(){ try{ localStorage.setItem(key, JSON.stringify(S)); }catch(e){} }
+  function pageOf(n){ return Math.floor((n-1)/per); }
+  function nxOn(pg){ var c=0; for(var n=pg*per+1;n<=Math.min(N,(pg+1)*per);n++) if(S.x[n]) c++; return c; }
+  function donePages(){ var a=[]; for(var g=0;g<tot;g++) if(S.done[g]) a.push(g); return a; }
+  function code(){
+    var mask=0; donePages().forEach(function(g){ mask+=Math.pow(2,g); });
+    var xs=[]; for(var n=1;n<=N;n++) if(S.x[n] && S.done[pageOf(n)]) xs.push(n);
+    return {mask:mask.toString(36), xs:xs.join('.'), text:pid+'-'+mask.toString(36)+(xs.length?'-'+xs.join('.'):'')};
+  }
   function render(){
-    var h='<h1>③ 熟語ランダム　採点</h1><p class="sub">No.'+seed+'　'+(pg+1)+'／'+tot+'枚目　（'+first+'〜'+(first+n-1)+'番）</p>';
-    h+='<div class="card"><p class="help">用紙を見ながら、<b>間違えた番号（×）だけ</b>をタップしてください。もう一度押すと取り消せます。用紙と同じく、右から順に並んでいます。</p><div class="grid">';
-    for(var i=0;i<n;i++){
-      if(i%10===0) h+='<div class="rowlab">'+(i?'下の段':'上の段')+'</div>';
-      h+='<button data-i="'+i+'" aria-pressed="'+(!!sel[i])+'">'+(first+i)+'</button>';
+    var y=window.scrollY;
+    var h='<h1>③ 熟語ランダム　採点</h1><p class="sub">No.'+seed+'　全'+tot+'枚（1〜'+N+'番）</p>'+
+      '<p class="help">用紙を見ながら、<b>間違えた番号（×）だけ</b>をタップしてください。もう一度押すと取り消せます。用紙と同じく右から並んでいます。<br>採点した枚は「採点した」にしてください（×を押すと自動で「採点した」になります。全部○の枚は手で押してください）。</p>';
+    for(var g=0; g<tot; g++){
+      var a=g*per+1, b=Math.min(N,(g+1)*per);
+      h+='<section class="card'+(S.done[g]?' done':'')+'"><div class="ph"><b>'+(g+1)+'枚目<small>'+a+'〜'+b+'番'+(S.done[g]?'　×'+nxOn(g)+'問':'')+'</small></b>'+
+         '<button class="tg" data-pg="'+g+'" aria-pressed="'+(!!S.done[g])+'">'+(S.done[g]?'✓ 採点した':'未採点')+'</button></div><div class="grid">';
+      for(var n=a;n<=b;n++){
+        if((n-a)%10===0 && b-a>=10) h+='<div class="rowlab">'+((n-a)?'下の段':'上の段')+'</div>';
+        h+='<button data-n="'+n+'" aria-pressed="'+(!!S.x[n])+'">'+n+'</button>';
+      }
+      h+='</div></section>';
     }
-    h+='</div><div class="count">× '+nx()+'問　／　○ '+(n-nx())+'問</div><button class="send" id="send">この結果を送る</button><div id="st"></div></div>';
-    h+='<p class="small">結果は、この用紙を印刷した端末のアプリに届きます（その端末でアプリを開いたときに受け取ります）。送り直すと前の結果を置き換えます。</p>';
+    h+='<p class="small">結果は、この用紙を印刷した端末のアプリに届きます（その端末でアプリを開いたときに受け取ります）。同じ枚を送り直すと、前の結果を置き換えます。</p>';
     m.innerHTML=h;
-    Array.prototype.forEach.call(m.querySelectorAll('.grid button'), function(b){
-      b.onclick=function(){ var i=+b.dataset.i; if(sel[i]) delete sel[i]; else sel[i]=1; save(); sentCode=''; render(); };
+    var dp=donePages(), nx=0; dp.forEach(function(g){ nx+=nxOn(g); });
+    var bh='<p class="count">採点した枚：'+(dp.length?dp.map(function(g){ return g+1; }).join('・')+'枚目　× '+nx+'問':'まだありません')+'</p>'+
+      '<button class="send" id="send" '+(dp.length?'':'disabled')+'>'+(dp.length?dp.length+'枚分の結果を送る':'結果を送る')+'</button><div class="res" id="res"></div>';
+    barIn.innerHTML=bh; bar.hidden=false;
+    if(result){
+      var c=result.code;
+      document.getElementById('res').innerHTML=(result.ok?'<p class="ok">✓ 送りました。印刷した端末でアプリを開くと取り込まれます。</p><p class="small">届かないときは、このコードを印刷した端末のアプリ「おうちの人へ」で入力してください。</p>':
+        '<p class="err">送れませんでした（通信を確認してください）。このコードを、印刷した端末のアプリ「おうちの人へ」で入力しても取り込めます。</p>')+
+        '<div class="code">'+c+'</div><button class="copy" id="cp">コードをコピー</button>';
+      document.getElementById('cp').onclick=function(){ var t=this; try{ navigator.clipboard.writeText(c).then(function(){ t.textContent='コピーしました'; }); }catch(e){} };
+    }
+    m.style.paddingBottom=(bar.offsetHeight+24)+'px';
+    window.scrollTo(0,y);
+    Array.prototype.forEach.call(m.querySelectorAll('[data-n]'), function(b){
+      b.onclick=function(){ var n=+b.dataset.n; if(S.x[n]) delete S.x[n]; else { S.x[n]=1; S.done[pageOf(n)]=1; } result=null; save(); render(); };
+    });
+    Array.prototype.forEach.call(m.querySelectorAll('[data-pg]'), function(b){
+      b.onclick=function(){ var g=+b.dataset.pg; if(S.done[g]) delete S.done[g]; else S.done[g]=1; result=null; save(); render(); };
     });
     document.getElementById('send').onclick=send;
-    if(sentCode) showResult(sentCode.ok, sentCode.code);
-  }
-  function showResult(ok, code){
-    var s=document.getElementById('st');
-    s.innerHTML=(ok?'<p class="ok">✓ 送りました。印刷した端末でアプリを開くと取り込まれます。</p>':'<p class="err">送れませんでした（通信を確認してください）。下のコードを、印刷した端末のアプリ「おうちの人へ」で入力しても取り込めます。</p>')+
-      '<p class="small">'+(ok?'届かないときは、このコードを印刷した端末のアプリ「おうちの人へ」で入力してください。':'')+'</p><div class="code">'+code+'</div><button class="copy" id="cp">コードをコピー</button>';
-    document.getElementById('cp').onclick=function(){ try{ navigator.clipboard.writeText(code); this.textContent='コピーしました'; }catch(e){} };
   }
   function send(){
     var b=document.getElementById('send'); b.disabled=true; b.textContent='送っています…';
-    var code=pid+'-'+(pg+1)+'-'+bits();
-    fetch(RELAY+'kr2-'+dev, {method:'POST', body:'KR4|'+pid+'|'+pg+'|'+bits()+'|'+n})
-      .then(function(r){ if(!r.ok) throw new Error(r.status); sentCode={ok:true, code:code}; render(); })
-      .catch(function(){ sentCode={ok:false, code:code}; render(); });
+    var c=code();
+    fetch(RELAY+'kr2-'+dev, {method:'POST', body:'KR5|'+pid+'|'+c.mask+'|'+c.xs})
+      .then(function(r){ if(!r.ok) throw new Error(r.status); result={ok:true, code:c.text}; render(); })
+      .catch(function(){ result={ok:false, code:c.text}; render(); });
   }
   render();
   window.addEventListener('hashchange', function(){ location.reload(); });

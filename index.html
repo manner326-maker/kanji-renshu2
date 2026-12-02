@@ -1592,7 +1592,7 @@ function buildPrintPages(){
             /* 採点の記録用に、熟語と問題集名を持たせる */
             return '<div class="qcol" data-k="'+esc(x[0].kanji)+'" data-s="'+esc(x[0].setName||'')+'">'+'<span class="qno">'+(p+r+k+1)+'</span>'+pitem(x[0], x[1], 'all', ans, 12.5)+'</div>'; }).join('')+'</div>';
         }
-        var pgi=p/PER, qr = ans ? '' : qrSvg(markUrl(pgi, chunk.length, tot, seed, p+1));
+        var pgi=p/PER, qr = ans ? '' : qrSvg(markUrl(tot, items.length, seed, PER));
         (ans?answers:pages).push('<div class="page p3'+(ans?' answer':' scanable')+'" data-pg="'+pgi+'">'+pheader('③ 熟語ランダム'+srcLabel+'　'+(ans?'解答':'問題'),'□に漢字を書きましょう。','No.'+seed+'　'+(pgi+1)+'／'+tot+'枚目',range,qr)+'<main>'+rows+'</main></div>');
       }
     });
@@ -1706,8 +1706,8 @@ function deviceId(){
 function markBase(){
   return /github\.io$/.test(location.hostname) ? new URL('mark.html', location.href).href : 'https://manner326-maker.github.io/kanji-renshu2/mark.html';
 }
-/* QRの中身：mark.html#1.端末ID.印刷ID.ページ.問題数.全枚数.No.最初の番号 */
-function markUrl(pg, n, tot, seed, first){ return markBase()+'#1.'+deviceId()+'.'+printSel.printId+'.'+pg+'.'+n+'.'+tot+'.'+seed+'.'+first; }
+/* QRの中身（全ページ共通）：mark.html#2.端末ID.印刷ID.枚数.問題数.No.1枚の問題数 */
+function markUrl(tot, n, seed, per){ return markBase()+'#2.'+deviceId()+'.'+printSel.printId+'.'+tot+'.'+n+'.'+seed+'.'+per; }
 function scanAgg(){
   var recs=Object.keys(st.scanRecords||{}).map(function(k){ return st.scanRecords[k]; }).sort(function(a,b){ return a.at-b.at; });
   var latest={}, cum={}, setOf={};
@@ -1717,23 +1717,31 @@ function scanAgg(){
   }); });
   return {latest:latest, cum:cum, setOf:setOf, sheets:recs.length};
 }
-/* 採点結果を1枚分登録する。xs＝×の番号（そのページの中で0から）のビット列（36進）。同じ用紙は新しいほうで置き換える */
-function applyMark(printId, pg, xs36, at){
+/* 採点結果を登録する。pages36＝採点した枚のビット列（36進）、xs＝×の番号（用紙の通し番号）。
+   採点した枚の、×以外は○。同じ用紙の同じ枚は、新しいほうで置き換える */
+function applyMarks(printId, pages36, xs, at){
   var entry=(st.printLog||[]).filter(function(e){ return e.id===printId; })[0];
-  if(!entry || !entry.pages[pg]) return {ok:false, err:'この端末で印刷した用紙の記録が見つかりません'};
-  var bits=parseInt(xs36||'0',36); if(isNaN(bits)) return {ok:false, err:'コードが正しくありません'};
-  var key=printId+'|'+pg, old=st.scanRecords[key];
-  if(old && old.at>=at) return {ok:true, same:true, entry:entry, page:pg};
-  var nx=0, items=entry.pages[pg].items.map(function(it,i){ var x=Math.floor(bits/Math.pow(2,i))%2===1; if(x) nx++; return {s:it[0], k:it[1], m:x?'x':'o'}; });
-  st.scanRecords[key]={at:at, printId:printId, page:pg, seed:entry.seed, src:entry.src, sets:entry.sets, items:items};
-  return {ok:true, entry:entry, page:pg, nx:nx, n:items.length};
+  if(!entry) return {ok:false, err:'この端末で印刷した用紙の記録が見つかりません'};
+  var mask=parseInt(pages36||'0',36); if(isNaN(mask) || !mask) return {ok:false, err:'コードが正しくありません'};
+  var xset={}; (xs||[]).forEach(function(n){ xset[+n]=1; });
+  var out={ok:true, entry:entry, pages:[], same:true}, no=0;
+  entry.pages.forEach(function(P,pg){
+    var first=no; no+=P.items.length;
+    if(Math.floor(mask/Math.pow(2,pg))%2!==1) return;
+    var key=printId+'|'+pg, old=st.scanRecords[key];
+    if(old && old.at>=at) return;
+    var nx=0, items=P.items.map(function(it,i){ var x=!!xset[first+i+1]; if(x) nx++; return {s:it[0], k:it[1], m:x?'x':'o'}; });
+    st.scanRecords[key]={at:at, printId:printId, page:pg, seed:entry.seed, src:entry.src, sets:entry.sets, items:items};
+    out.same=false; out.pages.push({page:pg, nx:nx, n:items.length});
+  });
+  return out;
 }
-function markMsg(r){ return 'No.'+r.entry.seed+' '+(r.page+1)+'枚目（×'+r.nx+'／'+r.n+'問）'; }
-/* 手入力のコード：印刷ID-枚目-×のビット列 */
+function markMsg(r){ var nx=0; r.pages.forEach(function(p){ nx+=p.nx; }); return 'No.'+r.entry.seed+' '+r.pages.map(function(p){ return p.page+1; }).join('・')+'枚目（×'+nx+'問）'; }
+/* 手入力のコード：印刷ID-採点した枚-×の番号（.区切り。×なしは省略） */
 function applyCode(code){
-  var m=String(code||'').trim().toLowerCase().replace(/[‐－ー−―\s]/g,'-').match(/^([0-9a-z]+)-(\d+)-([0-9a-z]+)$/);
-  if(!m) return {ok:false, err:'コードの形が正しくありません（例：mx5ax9fs-1-3f2a）'};
-  var r=applyMark(m[1], +m[2]-1, m[3], Date.now()); if(r.ok && !r.same) Store.save(); return r;
+  var m=String(code||'').trim().toLowerCase().replace(/[‐－ー−―\s]/g,'-').replace(/[．。、,]/g,'.').match(/^([0-9a-z]+)-([0-9a-z]+)(?:-([0-9.]*))?$/);
+  if(!m) return {ok:false, err:'コードの形が正しくありません（例：mx5ax9fs-7-3.15.42）'};
+  var r=applyMarks(m[1], m[2], (m[3]||'').split('.').filter(Boolean), Date.now()); if(r.ok && !r.same) Store.save(); return r;
 }
 var relayBusy=false;
 function relayPoll(manual){
@@ -1744,8 +1752,8 @@ function relayPoll(manual){
     t.split('\n').forEach(function(line){
       if(!line.trim()) return; var o; try{ o=JSON.parse(line); }catch(e){ return; }
       if(o.event!=='message' || !o.message) return;
-      var p=o.message.split('|'); if(p[0]!=='KR4') return;
-      var r=applyMark(p[1], +p[2], p[3], o.time*1000); if(r.ok && !r.same) got.push(r);
+      var p=o.message.split('|'); if(p[0]!=='KR5') return;
+      var r=applyMarks(p[1], p[2], (p[3]||'').split('.').filter(Boolean), o.time*1000); if(r.ok && !r.same) got.push(r);
     });
     relayBusy=false;
     if(got.length){ Store.save(); toast('スマホの採点を受け取りました：'+got.map(markMsg).join('、')); if(view==='parent'||view==='print') render(); }
@@ -1757,10 +1765,10 @@ document.addEventListener('visibilitychange', function(){ if(!document.hidden) r
 setInterval(function(){ if(!document.hidden && (view==='parent'||view==='print')) relayPoll(); }, 30000);
 function scanSummaryHTML(){
   var ag=scanAgg(), h='<section class="panel"><h2>③の採点（スマホで入力）</h2>'+
-    '<p>③の問題用紙の左上のQRコードをスマホで読み取り、間違えた番号（×）をえらんで「送る」を押すと、印刷したこの端末に届きます。この端末でアプリを開くと自動で受け取ります（送ってから12時間以内）。同じ用紙を送り直すと、前の結果を置き換えます。</p>'+
+    '<p>③の問題用紙の左上のQRコード（どの枚のものでも同じ）をスマホで読み取ると、全部の枚の番号が出ます。採点した枚の、間違えた番号（×）をえらんで「送る」を押すと、印刷したこの端末に届きます。この端末でアプリを開くと自動で受け取ります（送ってから12時間以内）。同じ枚を送り直すと、前の結果を置き換えます。</p>'+
     '<div class="row"><button class="btn" id="relayNow">受け取りを確認</button></div>'+
     '<p class="credit">届かないときは、スマホに出た「コード」をここに入力：</p>'+
-    '<div class="row"><input id="markCode" class="txt" placeholder="例：mx5ax9fs-1-3f2a" autocapitalize="off" autocomplete="off" spellcheck="false" style="font-size:18px;padding:10px 12px;border:2px solid var(--line);border-radius:var(--r-s);min-width:240px"><button class="btn primary" id="markCodeGo">取り込む</button></div>'+
+    '<div class="row"><input id="markCode" class="txt" placeholder="例：mx5ax9fs-7-3.15.42" autocapitalize="off" autocomplete="off" spellcheck="false" style="font-size:18px;padding:10px 12px;border:2px solid var(--line);border-radius:var(--r-s);min-width:240px"><button class="btn primary" id="markCodeGo">取り込む</button></div>'+
     '<p class="credit">この端末のID：'+esc(deviceId())+'（QRコードに入っていて、採点結果の届け先になります）</p>';
   if(ag.sheets){
     var xs=Object.keys(ag.latest).filter(function(k){ return ag.latest[k]==='x'; });
