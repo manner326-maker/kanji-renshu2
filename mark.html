@@ -34,6 +34,7 @@ h1{font-size:20px;margin:4px 0 2px}
 .ok{color:var(--green);font-weight:800;font-size:17px;margin:0}
 .err{color:var(--red);font-weight:700;margin:0}
 .small{font-size:13px;color:var(--muted);line-height:1.6;margin:6px 0}
+.inp{width:100%;font-size:22px;font-family:ui-monospace,Menlo,monospace;padding:10px 12px;border:2px solid var(--line);border-radius:12px;text-transform:uppercase;margin-bottom:6px}
 .copy{border:2px solid var(--line);background:#fff;border-radius:999px;padding:8px 16px;font-size:15px;font-weight:700}
 </style>
 </head>
@@ -44,12 +45,34 @@ h1{font-size:20px;margin:4px 0 2px}
 (function(){
   var RELAY='https://ntfy.sh/';
   var m=document.getElementById('m'), bar=document.getElementById('bar'), barIn=document.getElementById('barIn');
-  var p=(location.hash||'').replace(/^#/,'').split('.');
-  /* #2.端末ID.印刷ID.枚数.問題数.No.1枚の問題数 */
-  if(p[0]!=='2' || p.length<7 || !/^[a-z0-9]+$/.test(p[1]) || !/^[a-z0-9]+$/.test(p[2])){
-    m.innerHTML='<h1>③の採点</h1><div class="card"><p class="err">QRコードの内容が読み取れませんでした。用紙のQRコードをもう一度読み取ってください。</p></div>'; return;
+  var PER=20;
+  function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+  function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+  var p=decodeURIComponent((location.hash||'').replace(/^#/,'')).toLowerCase().split('.');
+  var dev, pid, tot, N, seed='', per=PER;
+  /* #3.端末ID.印刷ID.問題数.No （QRは大文字） */
+  if(p[0]==='3' && p.length>=4 && /^[a-z0-9]+$/.test(p[1]) && /^[a-z0-9]+$/.test(p[2])){ dev=p[1]; pid=p[2]; N=+p[3]; seed=p[4]||''; }
+  /* 前の形式 #2.端末ID.印刷ID.枚数.問題数.No.1枚の問題数 */
+  else if(p[0]==='2' && p.length>=7 && /^[a-z0-9]+$/.test(p[1]) && /^[a-z0-9]+$/.test(p[2])){ dev=p[1]; pid=p[2]; N=+p[4]; seed=p[5]; per=+p[6]||PER; }
+  if(!dev){ askCode(); return; }
+  N=Math.max(1,Math.min(1000,N||1)); tot=Math.ceil(N/per);
+  lsSet('kr2dev', dev);
+  /* QRが読めないとき：用紙の「採点番号」と「端末」を入力して開く */
+  function askCode(){
+    var d=(lsGet('kr2dev')||'').toUpperCase();
+    m.innerHTML='<h1>③の採点</h1><div class="card"><p class="help">用紙の左上にある<b>採点番号</b>と<b>端末</b>を入力してください（QRコードが読めないとき用）。</p>'+
+      '<p class="small">採点番号（例：AB3KQ7-121）</p><input id="ci" class="inp" autocapitalize="characters" autocomplete="off" spellcheck="false">'+
+      '<p class="small">端末（例：K7MX2QPA。一度入れると覚えます）</p><input id="di" class="inp" autocapitalize="characters" autocomplete="off" spellcheck="false" value="'+d+'">'+
+      '<p class="err" id="ce"></p><button class="send" id="go">採点をはじめる</button></div>'+
+      '<p class="small">このページをホーム画面に追加しておくと、QRコードが読めないときもすぐ開けます。</p>';
+    document.getElementById('go').onclick=function(){
+      var c=document.getElementById('ci').value.trim().toLowerCase().replace(/[‐－ー−―\s]/g,'-').replace(/-+/g,'-'),
+          dv=document.getElementById('di').value.trim().toLowerCase().replace(/\s/g,''), mm=c.match(/^([a-z0-9]+)-(\d+)$/);
+      if(!mm){ document.getElementById('ce').textContent='採点番号の形が正しくありません（例：AB3KQ7-121）'; return; }
+      if(!/^[a-z0-9]{6,16}$/.test(dv)){ document.getElementById('ce').textContent='端末を入力してください（8文字）'; return; }
+      location.hash='3.'+dv+'.'+mm[1]+'.'+mm[2]; location.reload();
+    };
   }
-  var dev=p[1], pid=p[2], tot=Math.max(1,Math.min(50,+p[3]||1)), N=Math.max(1,Math.min(1000,+p[4]||1)), seed=p[5], per=Math.max(1,+p[6]||20);
   var key='kr2mark2|'+pid, S={x:{}, done:{}};
   try{ var o=JSON.parse(localStorage.getItem(key)||'null'); if(o && o.x && o.done) S=o; }catch(e){}
   var result=null;
@@ -60,11 +83,12 @@ h1{font-size:20px;margin:4px 0 2px}
   function code(){
     var mask=0; donePages().forEach(function(g){ mask+=Math.pow(2,g); });
     var xs=[]; for(var n=1;n<=N;n++) if(S.x[n] && S.done[pageOf(n)]) xs.push(n);
-    return {mask:mask.toString(36), xs:xs.join('.'), text:pid+'-'+mask.toString(36)+(xs.length?'-'+xs.join('.'):'')};
+    var x=xs.length?xs.join('.'):'0';
+    return {mask:mask.toString(36), xs:xs.join('.'), text:pid+'-'+mask.toString(36)+'-'+x};
   }
   function render(){
     var y=window.scrollY;
-    var h='<h1>③ 熟語ランダム　採点</h1><p class="sub">No.'+seed+'　全'+tot+'枚（1〜'+N+'番）</p>'+
+    var h='<h1>③ 熟語ランダム　採点</h1><p class="sub">'+(seed?'No.'+seed+'　':'')+'採点番号 '+(pid+'-'+N).toUpperCase()+'　全'+tot+'枚（1〜'+N+'番）</p>'+
       '<p class="help">用紙を見ながら、<b>間違えた番号（×）だけ</b>をタップしてください。もう一度押すと取り消せます。用紙と同じく右から並んでいます。<br>採点した枚は「採点した」にしてください（×を押すと自動で「採点した」になります。全部○の枚は手で押してください）。</p>';
     for(var g=0; g<tot; g++){
       var a=g*per+1, b=Math.min(N,(g+1)*per);

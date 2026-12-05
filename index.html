@@ -334,9 +334,10 @@ td.k{font-family:var(--font-kanji);font-weight:600;font-size:18px}
 .print-area .qno{display:inline-block;writing-mode:horizontal-tb;font-family:var(--pg);font-size:3.2mm;font-weight:700;color:#fff;background:#e8506b;border-radius:2.7mm;min-width:5.4mm;padding:0 .8mm;height:5.4mm;line-height:5.4mm;text-align:center;margin-bottom:2mm;letter-spacing:-.02em}
 .print-area .qcol .sen{display:inline;margin:0;padding:0}
 .print-area .page{position:relative}
-.print-area header.withqr{height:19mm;align-items:center}
-.print-area header.withqr .ttl{flex:1;display:flex;flex-direction:column;gap:1.2mm}.print-area header.withqr .ttl span{white-space:nowrap}
-.print-area header .qr{width:18mm;height:18mm;flex:0 0 18mm;margin-right:1.5mm;display:block}
+.print-area header.withqr{height:28mm;align-items:center}
+.print-area header .ttl span.code{font-family:var(--pg);font-weight:700;font-size:3.4mm;letter-spacing:.06em;color:#333}
+.print-area header.withqr .ttl{flex:1 0 auto;min-width:92mm;display:flex;flex-direction:column;gap:1.2mm}.print-area header.withqr .ttl span{white-space:nowrap}
+.print-area header .qr{width:28mm;height:28mm;flex:0 0 28mm;margin-left:-2.5mm;margin-right:1mm;display:block;image-rendering:pixelated;image-rendering:crisp-edges}
 .print-area .answer header{border-color:#d6262b}.print-area .answer .ttl b{color:#d6262b}
 @media print{
   @page{size:A4 portrait;margin:0}
@@ -1443,11 +1444,12 @@ function loadScript(src){
   return LibP[src];
 }
 /* QRコード（SVG）：スマホの採点ページのURL（端末ID・印刷ID・ページ） */
-function qrSvg(text){
-  var q=qrcode(0,'L'); q.addData(text); q.make();
-  var n=q.getModuleCount(), d='';
-  for(var r=0;r<n;r++) for(var c=0;c<n;c++) if(q.isDark(r,c)) d+='M'+(c+2)+' '+(r+2)+'h1v1h-1z';
-  return '<svg class="qr" viewBox="0 0 '+(n+4)+' '+(n+4)+'" shape-rendering="crispEdges"><rect width="'+(n+4)+'" height="'+(n+4)+'" fill="#fff"/><path d="'+d+'" fill="#000"/></svg>';
+function qrImg(base, an){
+  var q=qrcode(0,'M'); q.addData(base,'Byte'); if(an) q.addData(an,'Alphanumeric'); q.make();
+  var n=q.getModuleCount(), M=4, k=12, W=(n+2*M)*k, c=document.createElement('canvas'); c.width=c.height=W;
+  var x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,W,W); x.fillStyle='#000';
+  for(var r=0;r<n;r++) for(var cc=0;cc<n;cc++) if(q.isDark(r,cc)) x.fillRect((cc+M)*k,(r+M)*k,k,k);
+  return '<img class="qr" alt="" data-mods="'+n+'" src="'+c.toDataURL('image/png')+'">';
 }
 /* 印刷の記録：ページごとに、どの番号がどの熟語かを保存。スマホからの採点結果をここに当てはめる */
 function registerPrint(area){
@@ -1511,7 +1513,7 @@ function pinfo(e, big, cls){
   return h+'</div></div>';
 }
 function pheader(title, sub, pg, range, qr){
-  return '<header'+(qr?' class="withqr"':'')+'>'+(qr||'')+'<div class="ttl"><b>'+esc(title)+'</b><span>'+esc(sub)+'</span></div><div class="nm">'+(pg?'<span>'+esc(pg)+'</span>':'')+'<span>　月　　日</span><span class="name">名前</span></div></header>'+
+  return '<header'+(qr?' class="withqr"':'')+'>'+(qr||'')+'<div class="ttl"><b>'+esc(title)+'</b>'+String(sub).split('\n').map(function(t,i){ return '<span'+(i?' class="code"':'')+'>'+esc(t)+'</span>'; }).join('')+'</div><div class="nm">'+(pg?'<span>'+esc(pg)+'</span>':'')+'<span>　月　　日</span><span class="name">名前</span></div></header>'+
     (range?'<div class="range">'+esc(range)+'</div>':'');
 }
 /* 熟語はA列の文字すべて（ひらがなも）をマスにする。読みがなは熟語全体の読みを、マスの範囲に均等に並べる。
@@ -1574,7 +1576,7 @@ function buildPrintPages(){
     });
   } else {
     if(!printSel.seed) printSel.seed=Math.floor(1000+Math.random()*9000);
-    printSel.printId=Date.now().toString(36);
+    printSel.printId=rndId(6);
     var srcLabel={all:'',wrong:'（×のみ）',cum:'（累積の×）'}[printSel.src||'all'];
     if(printSel.src==='wrong' || printSel.src==='cum'){
       var ag=scanAgg();
@@ -1592,8 +1594,8 @@ function buildPrintPages(){
             /* 採点の記録用に、熟語と問題集名を持たせる */
             return '<div class="qcol" data-k="'+esc(x[0].kanji)+'" data-s="'+esc(x[0].setName||'')+'">'+'<span class="qno">'+(p+r+k+1)+'</span>'+pitem(x[0], x[1], 'all', ans, 12.5)+'</div>'; }).join('')+'</div>';
         }
-        var pgi=p/PER, qr = ans ? '' : qrSvg(markUrl(tot, items.length, seed, PER));
-        (ans?answers:pages).push('<div class="page p3'+(ans?' answer':' scanable')+'" data-pg="'+pgi+'">'+pheader('③ 熟語ランダム'+srcLabel+'　'+(ans?'解答':'問題'),'□に漢字を書きましょう。','No.'+seed+'　'+(pgi+1)+'／'+tot+'枚目',range,qr)+'<main>'+rows+'</main></div>');
+        var pgi=p/PER, qr = ans ? '' : qrImg(markBase()+'#', markHash(items.length, seed));
+        (ans?answers:pages).push('<div class="page p3'+(ans?' answer':' scanable')+'" data-pg="'+pgi+'">'+pheader('③ 熟語ランダム'+srcLabel+'　'+(ans?'解答':'問題'),'□に漢字を書きましょう。'+(ans?'':'\n採点番号 '+markCode(items.length)+'　端末 '+deviceId().toUpperCase()),'No.'+seed+'　'+(pgi+1)+'／'+tot+'枚目',range,qr)+'<main>'+rows+'</main></div>');
       }
     });
   }
@@ -1697,17 +1699,24 @@ function pdfFileName(){
    送り先はこの端末のID（QRに入れてある）。中継に ntfy.sh を使い、この端末のアプリが開いたときに受け取る。
    届かないときは、スマホに出る「コード」をこの端末で入力する。 */
 var RELAY='https://ntfy.sh/';
+var ID_ABC='abcdefghjkmnpqrstuvwxyz23456789';   /* 0・1・i・l・o を使わない */
+function rndId(len){ var r=new Uint8Array(len), s='';
+  if(window.crypto && crypto.getRandomValues) crypto.getRandomValues(r); else for(var i=0;i<len;i++) r[i]=Math.random()*256;
+  for(var j=0;j<len;j++) s+=ID_ABC[r[j]%ID_ABC.length]; return s; }
+/* 端末ID（8文字）。前の長いIDは、すでに印刷した用紙のために受け取り先として残す */
 function deviceId(){
-  if(!st.deviceId){ var a='abcdefghijkmnpqrstuvwxyz23456789', s=''; var r=new Uint8Array(12);
-    (window.crypto||{}).getRandomValues ? crypto.getRandomValues(r) : r.forEach(function(_,i){ r[i]=Math.random()*256; });
-    for(var i=0;i<12;i++) s+=a[r[i]%a.length]; st.deviceId=s; Store.save(true); }
+  if(!st.deviceId || st.deviceId.length!==8){
+    if(st.deviceId){ st.deviceIdOld=(st.deviceIdOld||[]).concat([st.deviceId]); }
+    st.deviceId=rndId(8); Store.save(true);
+  }
   return st.deviceId;
 }
 function markBase(){
   return /github\.io$/.test(location.hostname) ? new URL('mark.html', location.href).href : 'https://manner326-maker.github.io/kanji-renshu2/mark.html';
 }
-/* QRの中身（全ページ共通）：mark.html#2.端末ID.印刷ID.枚数.問題数.No.1枚の問題数 */
-function markUrl(tot, n, seed, per){ return markBase()+'#2.'+deviceId()+'.'+printSel.printId+'.'+tot+'.'+n+'.'+seed+'.'+per; }
+/* QRの中身（全ページ共通）：mark.html#3.端末ID.印刷ID.問題数.No（#より後は大文字の英数字モードで短く） */
+function markHash(n, seed){ return ('3.'+deviceId()+'.'+printSel.printId+'.'+n+'.'+seed).toUpperCase(); }
+function markCode(n){ return (printSel.printId+'-'+n).toUpperCase(); }
 function scanAgg(){
   var recs=Object.keys(st.scanRecords||{}).map(function(k){ return st.scanRecords[k]; }).sort(function(a,b){ return a.at-b.at; });
   var latest={}, cum={}, setOf={};
@@ -1739,21 +1748,26 @@ function applyMarks(printId, pages36, xs, at){
 function markMsg(r){ var nx=0; r.pages.forEach(function(p){ nx+=p.nx; }); return 'No.'+r.entry.seed+' '+r.pages.map(function(p){ return p.page+1; }).join('・')+'枚目（×'+nx+'問）'; }
 /* 手入力のコード：印刷ID-採点した枚-×の番号（.区切り。×なしは省略） */
 function applyCode(code){
-  var m=String(code||'').trim().toLowerCase().replace(/[‐－ー−―\s]/g,'-').replace(/[．。、,]/g,'.').match(/^([0-9a-z]+)-([0-9a-z]+)(?:-([0-9.]*))?$/);
-  if(!m) return {ok:false, err:'コードの形が正しくありません（例：mx5ax9fs-7-3.15.42）'};
-  var r=applyMarks(m[1], m[2], (m[3]||'').split('.').filter(Boolean), Date.now()); if(r.ok && !r.same) Store.save(); return r;
+  var t=String(code||'').trim().toLowerCase().replace(/[‐－ー−―\s]/g,'-').replace(/[．。、,]/g,'.');
+  if(/^[0-9a-z]+-\d+$/.test(t)) return {ok:false, err:'これは用紙の「採点番号」です。スマホの採点画面に出たコード（3つに区切られたもの）を入力してください'};
+  var m=t.match(/^([0-9a-z]+)-([0-9a-z]+)-([0-9.]+)$/);
+  if(!m) return {ok:false, err:'コードの形が正しくありません（例：ab3kq7-7-3.15.42）'};
+  var r=applyMarks(m[1], m[2], m[3].split('.').filter(function(x){ return x && x!=='0'; }), Date.now()); if(r.ok && !r.same) Store.save(); return r;
 }
 var relayBusy=false;
 function relayPoll(manual){
   if(relayBusy || !st.deviceId || !(st.printLog||[]).length || !navigator.onLine && !manual) return Promise.resolve(0);
   relayBusy=true;
-  return fetch(RELAY+'kr2-'+st.deviceId+'/json?poll=1&since=all', {cache:'no-store'}).then(function(res){ return res.text(); }).then(function(t){
+  var ids=[st.deviceId].concat(st.deviceIdOld||[]);
+  return Promise.all(ids.map(function(id){
+    return fetch(RELAY+'kr2-'+id+'/json?poll=1&since=all', {cache:'no-store'}).then(function(res){ return res.text(); });
+  })).then(function(ts){
     var got=[];
-    t.split('\n').forEach(function(line){
+    ts.join('\n').split('\n').forEach(function(line){
       if(!line.trim()) return; var o; try{ o=JSON.parse(line); }catch(e){ return; }
       if(o.event!=='message' || !o.message) return;
       var p=o.message.split('|'); if(p[0]!=='KR5') return;
-      var r=applyMarks(p[1], p[2], (p[3]||'').split('.').filter(Boolean), o.time*1000); if(r.ok && !r.same) got.push(r);
+      var r=applyMarks(p[1].toLowerCase(), p[2], (p[3]||'').split('.').filter(Boolean), o.time*1000); if(r.ok && !r.same) got.push(r);
     });
     relayBusy=false;
     if(got.length){ Store.save(); toast('スマホの採点を受け取りました：'+got.map(markMsg).join('、')); if(view==='parent'||view==='print') render(); }
@@ -1768,8 +1782,8 @@ function scanSummaryHTML(){
     '<p>③の問題用紙の左上のQRコード（どの枚のものでも同じ）をスマホで読み取ると、全部の枚の番号が出ます。採点した枚の、間違えた番号（×）をえらんで「送る」を押すと、印刷したこの端末に届きます。この端末でアプリを開くと自動で受け取ります（送ってから12時間以内）。同じ枚を送り直すと、前の結果を置き換えます。</p>'+
     '<div class="row"><button class="btn" id="relayNow">受け取りを確認</button></div>'+
     '<p class="credit">届かないときは、スマホに出た「コード」をここに入力：</p>'+
-    '<div class="row"><input id="markCode" class="txt" placeholder="例：mx5ax9fs-7-3.15.42" autocapitalize="off" autocomplete="off" spellcheck="false" style="font-size:18px;padding:10px 12px;border:2px solid var(--line);border-radius:var(--r-s);min-width:240px"><button class="btn primary" id="markCodeGo">取り込む</button></div>'+
-    '<p class="credit">この端末のID：'+esc(deviceId())+'（QRコードに入っていて、採点結果の届け先になります）</p>';
+    '<div class="row"><input id="markCode" class="txt" placeholder="例：ab3kq7-7-3.15.42" autocapitalize="off" autocomplete="off" spellcheck="false" style="font-size:18px;padding:10px 12px;border:2px solid var(--line);border-radius:var(--r-s);min-width:240px"><button class="btn primary" id="markCodeGo">取り込む</button></div>'+
+    '<p class="credit">この端末のID：<b>'+esc(deviceId().toUpperCase())+'</b>（QRコードと用紙に入っていて、採点結果の届け先になります）。QRが読めないときは、スマホで '+esc(markBase())+' を開き、用紙の「採点番号」と「端末」を入力します。</p>';
   if(ag.sheets){
     var xs=Object.keys(ag.latest).filter(function(k){ return ag.latest[k]==='x'; });
     var cums=Object.keys(ag.cum).sort(function(a,b){ return ag.cum[b]-ag.cum[a]; });
