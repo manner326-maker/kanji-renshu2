@@ -281,6 +281,7 @@ td.k{font-family:var(--font-kanji);font-weight:600;font-size:18px}
 .print-area .ttl{min-width:0;white-space:nowrap;overflow:hidden}
 .print-area .ttl b{font-size:5.2mm;margin-right:3mm;font-weight:700}.print-area .ttl span{font-size:3.2mm;color:#555}
 .print-area .nm{display:flex;gap:4mm;font-size:3.4mm;white-space:nowrap;flex:0 0 auto}.print-area .nm .name{width:34mm;border-bottom:.3mm solid #222}
+.print-area .nm.nm2{flex-direction:column;align-items:flex-end;gap:5mm;align-self:center}.print-area .nm.nm2>div{display:flex;gap:4mm}.print-area .nm.nm2 .name{width:58mm;padding-bottom:1mm}
 .print-area .range{font-size:2.8mm;color:#666;margin-top:-1.5mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .print-area main{flex:1;min-height:0}
 .print-area .sq{position:relative;display:inline-block;border:.35mm solid #333;font-family:var(--pk);font-weight:600;line-height:1;background:#fff;vertical-align:middle;overflow:hidden;flex:0 0 auto}
@@ -336,7 +337,7 @@ td.k{font-family:var(--font-kanji);font-weight:600;font-size:18px}
 .print-area .page{position:relative}
 .print-area header.withqr{height:28mm;align-items:center}
 .print-area header .ttl span.code{font-family:var(--pg);font-weight:700;font-size:3.4mm;letter-spacing:.06em;color:#333}
-.print-area header.withqr .ttl{flex:1 0 auto;min-width:92mm;display:flex;flex-direction:column;gap:1.2mm}.print-area header.withqr .ttl span{white-space:nowrap}
+.print-area header.withqr .ttl{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1.2mm}.print-area header.withqr .ttl span{white-space:nowrap}
 .print-area header .qr{width:28mm;height:28mm;flex:0 0 28mm;margin-left:-2.5mm;margin-right:1mm;display:block;image-rendering:pixelated;image-rendering:crisp-edges}
 .print-area .answer header{border-color:#d6262b}.print-area .answer .ttl b{color:#d6262b}
 @media print{
@@ -346,6 +347,8 @@ td.k{font-family:var(--font-kanji);font-weight:600;font-size:18px}
   .noprint,.toast,.modal{display:none!important}
   .print-area{padding:0!important;zoom:1!important}
   .print-area .page{margin:0!important;box-shadow:none!important;break-after:page;page-break-after:always}
+  .print-area .page:last-child{break-after:auto;page-break-after:auto}
+  .print-area .page{height:296.5mm!important}
 }
 </style>
 </head>
@@ -1513,7 +1516,9 @@ function pinfo(e, big, cls){
   return h+'</div></div>';
 }
 function pheader(title, sub, pg, range, qr){
-  return '<header'+(qr?' class="withqr"':'')+'>'+(qr||'')+'<div class="ttl"><b>'+esc(title)+'</b>'+String(sub).split('\n').map(function(t,i){ return '<span'+(i?' class="code"':'')+'>'+esc(t)+'</span>'; }).join('')+'</div><div class="nm">'+(pg?'<span>'+esc(pg)+'</span>':'')+'<span>　月　　日</span><span class="name">名前</span></div></header>'+
+  return '<header'+(qr?' class="withqr"':'')+'>'+(qr||'')+'<div class="ttl"><b>'+esc(title)+'</b>'+String(sub).split('\n').map(function(t,i){ return '<span'+(i?' class="code"':'')+'>'+esc(t)+'</span>'; }).join('')+'</div>'+(qr
+      ? '<div class="nm nm2"><div>'+(pg?'<span>'+esc(pg)+'</span>':'')+'<span>　月　　日</span></div><div><span class="name">名前</span></div></div>'
+      : '<div class="nm">'+(pg?'<span>'+esc(pg)+'</span>':'')+'<span>　月　　日</span><span class="name">名前</span></div>')+'</header>'+
     (range?'<div class="range">'+esc(range)+'</div>':'');
 }
 /* 熟語はA列の文字すべて（ひらがなも）をマスにする。読みがなは熟語全体の読みを、マスの範囲に均等に並べる。
